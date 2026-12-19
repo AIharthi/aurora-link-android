@@ -6,6 +6,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProtocolAndJitterTest {
@@ -41,5 +42,14 @@ class ProtocolAndJitterTest {
         assertEquals(4, concealed!!.size)
         assertEquals(1L, jb.droppedPackets)
         assertArrayEquals(byteArrayOf(20, 0, 20, 0), jb.pop())
+    }
+
+    @Test
+    fun computeRmsLevelHandlesSilenceAndSignal() {
+        assertEquals(0f, Protocol.computeRmsLevel(ByteArray(0)), 0.0001f)
+        assertEquals(0f, Protocol.computeRmsLevel(ByteArray(8)), 0.0001f)
+        val loud = ByteArray(4) { i -> if (i % 2 == 0) 0xFF.toByte() else 0x3F.toByte() }
+        val rms = Protocol.computeRmsLevel(loud)
+        assertTrue(rms in 0.5f..1.0f)
     }
 }

@@ -48,6 +48,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.aurora.link.audio.BridgeUiState
 import com.aurora.link.net.DiscoveredHost
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,6 +74,9 @@ fun AuroraLinkScreen(
     var jitterMs by remember { mutableIntStateOf(bridgeState.jitterMs) }
     var micGain by remember { mutableFloatStateOf(bridgeState.micGain) }
     var aecEnabled by remember { mutableStateOf(bridgeState.aecEnabled) }
+
+    val effectivePcToPhone = if (bridgeState.connected) bridgeState.pcToPhone else pcToPhone
+    val effectiveMicToPc = if (bridgeState.connected) bridgeState.phoneMicToPc else micToPc
 
     Scaffold(
         topBar = {
@@ -211,14 +215,19 @@ fun AuroraLinkScreen(
                             Text("Stream Linux audio to your phone", style = MaterialTheme.typography.bodySmall)
                         }
                         Switch(
-                            checked = pcToPhone,
-                            onCheckedChange = {
-                                pcToPhone = it
-                                if (bridgeState.connected) onUpdateConfig(pcToPhone, micToPc, jitterMs, micGain, aecEnabled)
+                            checked = effectivePcToPhone,
+                            onCheckedChange = { enabled ->
+                                pcToPhone = enabled
+                                if (bridgeState.connected) {
+                                    onUpdateConfig(enabled, effectiveMicToPc, jitterMs, micGain, aecEnabled)
+                                }
                             }
                         )
                     }
-                    LinearProgressIndicator(progress = { bridgeState.levelPcToPhone }, modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(
+                        progress = { bridgeState.levelPcToPhone.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
 
@@ -233,31 +242,45 @@ fun AuroraLinkScreen(
                             Text("Use phone mic as 'Aurora Android Mic' on PC", style = MaterialTheme.typography.bodySmall)
                         }
                         Switch(
-                            checked = micToPc,
-                            onCheckedChange = {
-                                micToPc = it
-                                if (bridgeState.connected) onUpdateConfig(pcToPhone, micToPc, jitterMs, micGain, aecEnabled)
+                            checked = effectiveMicToPc,
+                            onCheckedChange = { enabled ->
+                                if (bridgeState.connected) {
+                                    onUpdateConfig(effectivePcToPhone, enabled, jitterMs, micGain, aecEnabled)
+                                } else {
+                                    micToPc = enabled
+                                }
                             }
                         )
                     }
-                    LinearProgressIndicator(progress = { bridgeState.levelPhoneMic }, modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(
+                        progress = { bridgeState.levelPhoneMic.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Mic Gain (${String.format("%.1f", micGain)}x)", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "Mic Gain (${String.format(Locale.US, "%.1f", micGain)}x)",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         Text("AEC", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.width(6.dp))
                         Switch(
                             checked = aecEnabled,
-                            onCheckedChange = {
-                                aecEnabled = it
-                                if (bridgeState.connected) onUpdateConfig(pcToPhone, micToPc, jitterMs, micGain, aecEnabled)
+                            onCheckedChange = { enabled ->
+                                aecEnabled = enabled
+                                if (bridgeState.connected) {
+                                    onUpdateConfig(effectivePcToPhone, effectiveMicToPc, jitterMs, micGain, enabled)
+                                }
                             }
                         )
                     }
                     Slider(
                         value = micGain,
-                        onValueChange = {
-                            micGain = it
-                            if (bridgeState.connected) onUpdateConfig(pcToPhone, micToPc, jitterMs, micGain, aecEnabled)
+                        onValueChange = { value ->
+                            micGain = value
+                            if (bridgeState.connected) {
+                                onUpdateConfig(effectivePcToPhone, effectiveMicToPc, jitterMs, value, aecEnabled)
+                            }
                         },
                         valueRange = 0.5f..2.5f
                     )
@@ -280,7 +303,10 @@ fun AuroraLinkScreen(
                             onCheckedChange = { onToggleMediaCapture(it) }
                         )
                     }
-                    LinearProgressIndicator(progress = { bridgeState.levelPhoneMedia }, modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(
+                        progress = { bridgeState.levelPhoneMedia.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
 
@@ -290,9 +316,12 @@ fun AuroraLinkScreen(
                     Text("Jitter Buffer: $jitterMs ms", fontWeight = FontWeight.SemiBold)
                     Slider(
                         value = jitterMs.toFloat(),
-                        onValueChange = {
-                            jitterMs = it.toInt()
-                            if (bridgeState.connected) onUpdateConfig(pcToPhone, micToPc, jitterMs, micGain, aecEnabled)
+                        onValueChange = { value ->
+                            val next = value.toInt()
+                            jitterMs = next
+                            if (bridgeState.connected) {
+                                onUpdateConfig(effectivePcToPhone, effectiveMicToPc, next, micGain, aecEnabled)
+                            }
                         },
                         valueRange = 10f..80f
                     )
